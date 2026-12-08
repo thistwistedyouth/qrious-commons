@@ -1,0 +1,716 @@
+/* Copied on 8 Dec 2026 from qrious-art, QriousArt by AJ, with thanks (public/js/studio.js).
+ * The studio: turns pencil, finger and mouse movements into recorded strokes.
+ * Kept: the papers, the brushes, layers, undo, zoom into, and the drawing file with its version number.
+ * Left behind, because they are AJ's: the prompts, the doodle trail and drawing along with a lesson.
+ * WHAT IS DRAWN HERE STAYS ON THIS DEVICE and leaves it only by Download. Nothing here asks the server anything.
+ */
+(function () {
+  "use strict";
+  var QA = window.QA;
+  function $(id) { return document.getElementById(id); }
+
+  var stage = $("stage"), sheet = $("sheet"), view = $("view"), guides = $("guides"), cursor = $("cursor");
+  var vctx = view.getContext("2d");
+  // doc is the level being drawn on. root is the drawing it belongs to (the first level), which is what is
+  // saved, named and replayed. A drawing with no zoom has one level, and then doc and root are the same.
+  var doc = null, P = null, root = null, chain = [], lv = 0, rootThumb = "";
+  var zoomOn = QA.isOn("zoom");
+  var Z = { pick: false, box: null, drag: null, chips: [], removeTimer: 0 };
+  var S = { tool: "pencil", color: "#2b2b33", sizes: {}, steady: 20, mirror: false, guide: "none", layer: 1 };
+  Object.keys(QA.TOOLS).forEach(function (k) { S.sizes[k] = QA.TOOLS[k].def; });
+  var V = { s: 1, x: 0, y: 0 };
+  var dirty = false, saveTimer = 0, clockBase = 0, sessionStart = performance.now(), pendingPrompt = "";
+
+  var COLOURS = [
+    "#2b2b33", "#111114", "#ffffff",
+    "#f6d7c3", "#e8b796", "#c98a65", "#9a6142", "#6b3f28", "#3f2619",   // skin tones, for faces
+    "#c8324b", "#e8743b", "#f2c230", "#3f9a5f", "#1f8a9a", "#2b4bd8", "#7a3fc4", "#e16ba8", "#8b5a2b"
+  ];
+
+  function now() { return Math.round(clockBase + performance.now() - sessionStart); }
+
+  // ---------- view ----------
+  function applyView() {
+    sheet.style.transform = "translate(" + V.x + "px," + V.y + "px) scale(" + V.s + ")";
+    if (Z.pick) drawGuides();   // the box's corner stays the same size under a finger
+  }
+  function fit() {
+    if (!doc) return;
+    var r = stage.getBoundingClientRect();
+    var s = Math.min((r.width - 24) / doc.w, (r.height - 24) / doc.h);
+    if (!(s > 0)) s = 0.5;
+    V.s = s; V.x = (r.width - doc.w * s) / 2; V.y = (r.height - doc.h * s) / 2;
+    applyView();
+  }
+  function zoomAt(px, py, f) {
+    var s = Math.max(0.05, Math.min(12, V.s * f)), k = s / V.s;
+    V.x = px - (px - V.x) * k; V.y = py - (py - V.y) * k; V.s = s;
+    applyView();
+  }
+  function toDoc(e) {
+    var r = stage.getBoundingClientRect();
+    return { x: (e.clientX - r.left - V.x) / V.s, y: (e.clientY - r.top - V.y) / V.s };
+  }
+  function frame() {
+    if (dirty && P) { P.render(vctx); dirty = false; }
+    requestAnimationFrame(frame);
+  }
+
+  function drawGuides() {
+    if (!doc) return;
+    var g = guides.getContext("2d"), w = doc.w, h = doc.h, i;
+    g.clearRect(0, 0, w, h);
+    g.lineWidth = 2;
+    g.strokeStyle = doc.paper === "black" ? "rgba(140,200,255,.6)" : "rgba(30,110,220,.5)";
+    function line(x1, y1, x2, y2) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+    if (S.guide === "grid") {
+      var cell = w / 8;
+      for (i = 1; i * cell < w; i++) line(i * cell, 0, i * cell, h);
+      for (i = 1; i * cell < h; i++) line(0, i * cell, w, i * cell);
+    } else if (S.guide === "thirds") {
+      for (i = 1; i < 3; i++) { line(w * i / 3, 0, w * i / 3, h); line(0, h * i / 3, w, h * i / 3); }
+    } else if (S.guide === "cross") {
+      line(w / 2, 0, w / 2, h); line(0, h / 2, w, h / 2);
+    } else if (S.guide === "face") {
+      // Head oval with the classic proportions: eyes halfway down, nose halfway from eyes to chin.
+      var ry = Math.min(h * 0.42, w * 0.5), rx = ry * 0.72, cx = w / 2, cy = h / 2;
+      g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 6.2832); g.stroke();
+      line(cx, cy - ry, cx, cy + ry);
+      [0, 0.5, 0.68].forEach(function (f) {
+        var y = cy + ry * f, half = rx * Math.sqrt(Math.max(0, 1 - f * f));
+        line(cx - half, y, cx + half, y);
+      });
+    }
+    if (S.mirror) {
+      g.setLineDash([14, 10]); g.strokeStyle = "rgba(220,60,120,.7)";
+      line(w / 2, 0, w / 2, h); g.setLineDash([]);
+    }
+    if (!zoomOn) return;
+    var u = 1 / Math.max(0.05, V.s), b;                              // one dot on the screen, in the page's units
+    if (Z.pick) {
+      b = Z.box; var bh = b.w * h / w;
+      g.fillStyle = "rgba(10,12,30,.42)";                           // everything outside the box goes dim
+      g.beginPath(); g.rect(0, 0, w, h); g.rect(b.x, b.y, b.w, bh); g.fill("evenodd");
+      g.lineWidth = 5 * u; g.strokeStyle = "#ffffff"; g.strokeRect(b.x, b.y, b.w, bh);
+      g.lineWidth = 2 * u; g.strokeStyle = "#1f6fe0"; g.strokeRect(b.x, b.y, b.w, bh);
+      g.beginPath(); g.arc(b.x + b.w, b.y + bh, 13 * u, 0, 6.2832);
+      g.fillStyle = "#1f6fe0"; g.fill(); g.lineWidth = 3 * u; g.strokeStyle = "#ffffff"; g.stroke();
+    } else if ((b = QA.zoomBox(doc))) {
+      // A level lies below this one: its box shows, faintly.
+      g.setLineDash([10 * u, 8 * u]);
+      g.lineWidth = 4 * u; g.strokeStyle = "rgba(255,255,255,.75)"; g.strokeRect(b.x, b.y, b.w, b.h);
+      g.lineWidth = 2 * u; g.strokeStyle = "rgba(31,111,224,.85)"; g.strokeRect(b.x, b.y, b.w, b.h);
+      g.setLineDash([]);
+    }
+  }
+
+  // ---------- opening and saving ----------
+  function open(d) {
+    root = d; rootThumb = "";
+    chain = zoomOn ? QA.allLevels(d) : [d];
+    endPick();
+    Z.chips = [];
+    showLevel(0);
+    try { history.replaceState(null, "", "studio.html?id=" + encodeURIComponent(d.id)); } catch (e) {}
+  }
+  // Puts one level of the drawing on the paper. Each level is a drawing of its own, with its own undo.
+  function showLevel(k) {
+    var d = chain[k];
+    lv = k; doc = d;
+    if (!doc.nextLayer) doc.nextLayer = 2;
+    view.width = guides.width = d.w; view.height = guides.height = d.h;
+    sheet.style.width = d.w + "px"; sheet.style.height = d.h + "px";
+    if (P) P.free();
+    P = new QA.Painting(d);
+    var end = 0;
+    d.log.forEach(function (op) {
+      P.apply(op);
+      var dur = 0;
+      if (op.k === "s") for (var j = 3; j < op.p.length; j += QA.STRIDE) dur += op.p[j];
+      end = Math.max(end, (op.t || 0) + dur);
+    });
+    clockBase = d.log.length ? end + 1500 : 0; sessionStart = performance.now();
+    S.layer = P.layers[P.layers.length - 1].id;
+    $("title").value = root.title || "";
+    buildLevels();
+    fit(); drawGuides(); buildLayers(); updateButtons();
+    dirty = true;
+    setZoomGuide();
+  }
+
+  // The strokes of every level.
+  function strokeCount() {
+    var n = 0;
+    chain.forEach(function (d) { for (var i = 0; i < d.log.length; i++) if (d.log[i].k === "s") n++; });
+    return n;
+  }
+  function thumb() {
+    P.render(vctx); dirty = false;
+    var tw = 360, th = Math.round(tw * doc.h / doc.w), c = document.createElement("canvas");
+    c.width = tw; c.height = th;
+    c.getContext("2d").drawImage(view, 0, 0, tw, th);
+    try { return c.toDataURL("image/jpeg", 0.82); } catch (e) { return ""; }
+  }
+  function save() {
+    clearTimeout(saveTimer);
+    if (!root || (!root.log.length && chain.length < 2)) return Promise.resolve();
+    // The small picture of a drawing is its first level, whichever level is on the paper.
+    var t = thumb();
+    if (lv === 0) rootThumb = t;
+    paintChip(lv);
+    var meta = {
+      id: root.id, title: root.title, created: root.created, updated: root.updated, w: root.w, h: root.h,
+      strokes: strokeCount(), thumb: rootThumb || t, finished: QA.finished.ids().indexOf(root.id) !== -1
+    };
+    var deep = QA.levels(root).length;
+    if (deep > 1) meta.levels = deep;                   // "zooms 3 deep" on the timeline
+    if (root.snapOf) meta.snapOf = root.snapOf;   // an older version stays marked as one
+    return QA.store.save(root, meta).catch(function () {
+      QA.toast("Couldn't save on this device. Use More, then Download drawing file, to keep it.");
+    });
+  }
+  function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 900); }
+
+  function afterChange() {
+    dirty = true; doc.updated = root.updated = Date.now();
+    ensureLayer(); updateButtons(); scheduleSave();
+  }
+  function record(op) { doc.log.push(op); P.apply(op); afterChange(); }
+
+  function updateButtons() {
+    $("undoBtn").disabled = !P.active.length;
+    $("redoBtn").disabled = !P.redo.length;
+    $("delLayer").disabled = P.layers.length <= 1;
+    $("addLayer").disabled = P.layers.length >= 6;
+    var zb = $("zoomInto");
+    zb.textContent = doc.deeper ? "Move the zoom box" : "Zoom into";
+    zb.disabled = Z.pick || (!doc.deeper && chain.length >= QA.MAX_LEVELS);
+  }
+
+  // ---------- infinite zoom: levels (docs/ideas/infinite-zoom.md) ----------
+  // ZOOM INTO puts a box on the paper. GO IN opens a new page of the same shape, with what was in the box lying
+  // over it as a faint guide, made big. The new page is kept inside this level as deeper:{box, doc}.
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function round1(v) { return Math.round(v * 10) / 10; }
+  function zoomGuideMode() {
+    var m = "true";
+    try { m = localStorage.getItem("qa-zoomguide") || "true"; } catch (e) {}
+    return m === "blue" || m === "off" ? m : "true";
+  }
+  // The guide on a deeper level: the piece of the level above that was inside its box, made big.
+  function setZoomGuide() {
+    ghost.classList.remove("zoomguide");
+    if (!zoomOn || lv === 0) return;
+    var mode = zoomGuideMode();
+    $("zoomGuide").value = mode;
+    if (mode === "off") { ghost.hidden = true; return; }
+    QA.zoomGuide(chain[lv - 1], ghost, { ink: true });
+    if (mode === "blue") {
+      var x = ghost.getContext("2d");
+      x.drawImage(ghost, 0, 0);                      // laid down twice, so soft pencil is not too faint to follow
+      x.globalCompositeOperation = "source-in";
+      x.fillStyle = root.paper === "black" ? "#8fd0ff" : "#1f6fe0";
+      x.fillRect(0, 0, ghost.width, ghost.height);
+      x.globalCompositeOperation = "source-over";
+    }
+    ghost.classList.remove("showing"); ghost.classList.add("zoomguide");
+    ghost.hidden = false;
+  }
+  // The small picture of a level on the strip. The level on the paper is copied from the paper itself.
+  function paintChip(k) {
+    var c = Z.chips[k];
+    if (!c || k !== lv || !P || drawing) return;
+    P.render(vctx); dirty = false;
+    c.getContext("2d").drawImage(view, 0, 0, c.width, c.height);
+  }
+  function buildLevels() {
+    var bar = $("levelsBar"), strip = $("levelsStrip"), was = bar.hidden, n = chain.length;
+    bar.hidden = !zoomOn || n < 2;
+    if (bar.hidden !== was) fit();
+    if (bar.hidden) return;
+    $("levelsNum").textContent = "Level " + (lv + 1) + " of " + n;
+    $("zoomGuideLab").hidden = lv === 0;
+    var rm = $("levelRemove");
+    rm.hidden = lv === 0; rm.textContent = "Remove this level"; clearTimeout(Z.removeTimer);
+    strip.textContent = "";
+    chain.forEach(function (d, k) {
+      var c = Z.chips[k];
+      if (!c) {
+        c = Z.chips[k] = QA.el("canvas", { width: 104, height: Math.round(104 * d.h / d.w) });
+        if (k !== lv) setTimeout(function () {       // drawn a little later, one at a time, so the page stays quick
+          if (Z.chips[k] !== c || k === lv) return;
+          var Pk = QA.renderFinal(d), full = QA.el("canvas", { width: d.w, height: d.h });
+          Pk.render(full.getContext("2d"));
+          c.getContext("2d").drawImage(full, 0, 0, c.width, c.height);
+          Pk.free(); full.width = 0;
+        }, 200 + k * 250);
+      }
+      strip.appendChild(QA.el("button", {
+        class: "level-chip", type: "button", "aria-pressed": k === lv ? "true" : "false",
+        "aria-label": "Level " + (k + 1) + (k === lv ? ", on the paper now" : ". Open it to draw on."),
+        onclick: function () { goLevel(k); }
+      }, [c, String(k + 1)]));
+    });
+    setTimeout(function () { paintChip(lv); }, 60);
+  }
+  function goLevel(k) {
+    if (drawing || k === lv || !chain[k]) return;
+    endPick();
+    if (lv === 0) rootThumb = thumb(); else { P.render(vctx); dirty = false; }
+    paintChip(lv);
+    save();
+    showLevel(k);
+  }
+  function startPick() {
+    if (!zoomOn || !doc || drawing) return;
+    if (!doc.deeper && chain.length >= QA.MAX_LEVELS) { QA.toast("This drawing is as deep as it can go: " + QA.MAX_LEVELS + " levels."); return; }
+    if (!doc.log.some(function (op) { return op.k === "s"; })) { QA.toast("Draw something first, then zoom into it."); return; }
+    var b = QA.zoomBox(doc), r = stage.getBoundingClientRect(), w = doc.w * 0.25;
+    if (b) Z.box = { x: b.x, y: b.y, w: b.w };
+    else {
+      // The box starts in the middle of what is on the screen.
+      var cx = (r.width / 2 - V.x) / V.s, cy = (r.height / 2 - V.y) / V.s, h = w * doc.h / doc.w;
+      Z.box = { x: round1(clamp(cx - w / 2, 0, doc.w - w)), y: round1(clamp(cy - h / 2, 0, doc.h - h)), w: w };
+    }
+    Z.pick = true; Z.drag = null;
+    $("pickCap").textContent = b
+      ? "Move the box, or pull its round corner to change its size. The level below may then not line up with its guide."
+      : "Drag the box onto the part you want to zoom into. Pull its round corner to make it bigger or smaller.";
+    $("pickGo").textContent = b ? "Keep the box here" : "Go in";
+    $("pickBar").hidden = false;
+    fit(); drawGuides(); updateButtons();
+  }
+  function endPick() {
+    if (!Z.pick) return;
+    Z.pick = false; Z.drag = null; Z.box = null;
+    $("pickBar").hidden = true;
+    if (doc) { fit(); drawGuides(); updateButtons(); }
+  }
+  function pickDown(e) {
+    var pt = toDoc(e), b = Z.box, bh = b.w * doc.h / doc.w, near = 26 / V.s;
+    if (Math.abs(pt.x - (b.x + b.w)) < near && Math.abs(pt.y - (b.y + bh)) < near) Z.drag = { id: e.pointerId, size: true };
+    else {
+      if (pt.x < b.x || pt.x > b.x + b.w || pt.y < b.y || pt.y > b.y + bh) {   // a tap outside brings the box there
+        b.x = round1(clamp(pt.x - b.w / 2, 0, doc.w - b.w)); b.y = round1(clamp(pt.y - bh / 2, 0, doc.h - bh));
+      }
+      Z.drag = { id: e.pointerId, ox: pt.x - b.x, oy: pt.y - b.y };
+    }
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    drawGuides();
+  }
+  function pickMove(e) {
+    var pt = toDoc(e), b = Z.box, W = doc.w, H = doc.h;
+    if (Z.drag.size) {
+      var most = Math.min(W * QA.BOX_MAX, W - b.x, (H - b.y) * W / H);
+      b.w = round1(clamp(Math.max(pt.x - b.x, (pt.y - b.y) * W / H), W * QA.BOX_MIN, most));
+    } else {
+      var bh = b.w * H / W;
+      b.x = round1(clamp(pt.x - Z.drag.ox, 0, W - b.w)); b.y = round1(clamp(pt.y - Z.drag.oy, 0, H - bh));
+    }
+    drawGuides();
+  }
+  function pickGo() {
+    if (!Z.pick) return;
+    var b = Z.box, box = [b.x, b.y, b.w], moved = !!doc.deeper;
+    if (moved) {
+      doc.deeper.box = box;
+      endPick();
+      doc.updated = root.updated = Date.now(); scheduleSave();
+      QA.toast("The zoom box has moved. The level below may no longer line up with its guide.");
+      return;
+    }
+    var nd = QA.newDoc(root.shape, root.paper, "", "");
+    nd.shape = root.shape; nd.w = root.w; nd.h = root.h; nd.paper = root.paper;
+    if (lv === 0) rootThumb = thumb();
+    paintChip(lv);
+    doc.deeper = { box: box, doc: nd };
+    chain = QA.allLevels(root);
+    endPick();
+    doc.updated = root.updated = Date.now();
+    showLevel(lv + 1);
+    save();
+    QA.toast("A new page. The faint picture is what was in the box, made big. Draw over it.");
+  }
+  function removeLevel() {
+    if (lv === 0 || drawing) return;
+    var rm = $("levelRemove");
+    if (rm.textContent !== "Really remove?") {
+      rm.textContent = "Really remove?";
+      clearTimeout(Z.removeTimer);
+      Z.removeTimer = setTimeout(function () { rm.textContent = "Remove this level"; }, 4000);
+      return;
+    }
+    var gone = chain.length - lv;
+    delete chain[lv - 1].deeper;
+    chain = QA.allLevels(root);
+    Z.chips.length = chain.length;
+    root.updated = Date.now();
+    endPick();
+    showLevel(chain.length - 1);
+    save();
+    QA.toast(gone === 1 ? "That level is removed." : "That level and the " + (gone - 1) + " below it are removed.");
+  }
+  $("zoomInto").addEventListener("click", startPick);
+  $("pickGo").addEventListener("click", pickGo);
+  $("pickCancel").addEventListener("click", endPick);
+  $("levelRemove").addEventListener("click", removeLevel);
+  $("zoomGuide").addEventListener("change", function (e) {
+    try { localStorage.setItem("qa-zoomguide", e.target.value); } catch (err) {}
+    setZoomGuide();
+  });
+
+  // ---------- layers ----------
+  function ensureLayer() {
+    if (!P.layer(S.layer)) { S.layer = P.layers[P.layers.length - 1].id; }
+    buildLayers();
+  }
+  function buildLayers() {
+    var list = $("layerList");
+    list.textContent = "";
+    P.layers.slice().reverse().forEach(function (l) {
+      var shown = P.isVisible(l.id);
+      var row = QA.el("div", { class: "layer-row" + (l.id === S.layer ? " on" : "") }, [
+        QA.el("button", { class: "lname", type: "button", text: "Layer " + l.id, "aria-pressed": l.id === S.layer ? "true" : "false",
+          onclick: function () { S.layer = l.id; buildLayers(); } }),
+        QA.el("button", { class: "eye", type: "button", text: shown ? "Shown" : "Hidden", "aria-label": "Layer " + l.id + (shown ? " is shown. Hide it." : " is hidden. Show it."),
+          onclick: function () { record({ k: "vis", id: l.id, on: !shown, t: now() }); } })
+      ]);
+      list.appendChild(row);
+    });
+  }
+  $("addLayer").addEventListener("click", function () {
+    if (P.layers.length >= 6) return;
+    var id = doc.nextLayer++;
+    record({ k: "layer+", id: id, t: now() });
+    S.layer = id; buildLayers();
+  });
+  $("clearLayer").addEventListener("click", function () {
+    record({ k: "clear", layer: S.layer, t: now() });
+    QA.toast("Layer wiped. Undo brings it back.");
+  });
+  $("delLayer").addEventListener("click", function () {
+    if (P.layers.length <= 1) return;
+    record({ k: "layer-", id: S.layer, t: now() });
+    QA.toast("Layer deleted. Undo brings it back.");
+  });
+  $("layersBtn").addEventListener("click", function () { $("layersPanel").hidden = !$("layersPanel").hidden; });
+
+  // ---------- undo ----------
+  function undo() { if (!drawing && P.active.length) record({ k: "undo", t: now() }); }
+  function redo() { if (!drawing && P.redo.length) record({ k: "redo", t: now() }); }
+  $("undoBtn").addEventListener("click", undo);
+  $("redoBtn").addEventListener("click", redo);
+
+  // ---------- drawing input ----------
+  var pointers = new Map(), drawing = null, gesture = null, penSeen = false, spaceDown = false;
+
+  function tiltOf(e) {
+    if (e.pointerType !== "pen") return 0;
+    if (typeof e.altitudeAngle === "number" && e.altitudeAngle > 0) return Math.round(Math.max(0, 90 - e.altitudeAngle * 57.2958));
+    return Math.round(Math.min(90, Math.max(Math.abs(e.tiltX || 0), Math.abs(e.tiltY || 0))));
+  }
+  function push(d, x, y, pr, tilt, dt) {
+    var xr = Math.round(x * 10), yr = Math.round(y * 10), pb = Math.max(1, Math.min(255, Math.round(pr * 255)));
+    d.op.p.push(xr, yr, pb, dt, tilt);
+    P.strokePoint(xr / 10, yr / 10, pb / 255, tilt);   // drawn from the rounded numbers, so a replay matches exactly
+    dirty = true;
+  }
+  function penPressure(e) { return Math.pow(Math.max(0.03, e.pressure || 0.03), 0.75); }
+
+  function startDraw(e) {
+    if (!P.isVisible(S.layer)) { QA.toast("This layer is hidden. Show it to draw on it."); return false; }
+    var pt = toDoc(e), tool = S.tool;
+    var op = {
+      k: "s", tool: tool, color: S.color, size: S.sizes[tool], layer: S.layer, mirror: S.mirror ? 1 : 0,
+      seed: Math.floor(Math.random() * 1e9), t: now(), p: []
+    };
+    if (!P.beginStroke(op)) return false;
+    var pen = e.pointerType === "pen";
+    drawing = { id: e.pointerId, op: op, pen: pen, type: e.pointerType, sx: pt.x, sy: pt.y, rx: pt.x, ry: pt.y, lx: pt.x, ly: pt.y, lt: e.timeStamp || performance.now(), vp: 0.6, lp: 0.6 };
+    drawing.lp = pen ? penPressure(e) : 0.6;
+    QA.sound.start(tool);
+    push(drawing, pt.x, pt.y, drawing.lp, tiltOf(e), 0);
+    return true;
+  }
+  function sample(ev, d) {
+    var raw = toDoc(ev), k = 1 - (S.steady / 100) * 0.93;
+    d.rx = raw.x; d.ry = raw.y;
+    d.sx += (raw.x - d.sx) * k; d.sy += (raw.y - d.sy) * k;
+    var dx = d.sx - d.lx, dy = d.sy - d.ly, dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 0.7) return;
+    var t = ev.timeStamp || performance.now(), dt = Math.max(1, Math.min(3000, Math.round(t - d.lt)));
+    var speed = dist / dt, pr;
+    if (d.pen) pr = penPressure(ev);
+    else { d.vp += (Math.max(0.25, Math.min(1, 1.05 - speed * 0.3)) - d.vp) * 0.25; pr = d.vp; }
+    d.lp = pr;
+    push(d, d.sx, d.sy, pr, tiltOf(ev), dt);
+    d.lx = d.sx; d.ly = d.sy; d.lt = t;
+    QA.sound.move(speed, pr);
+  }
+  function moveDraw(e) {
+    var list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (list && list.length) for (var i = 0; i < list.length; i++) sample(list[i], drawing);
+    else sample(e, drawing);
+  }
+  function endDraw() {
+    var d = drawing;
+    if (!d) return;
+    // The steady hand trails behind the pencil, so finish the line to where the pencil really stopped.
+    var dx = d.rx - d.lx, dy = d.ry - d.ly, dist = Math.sqrt(dx * dx + dy * dy);
+    if (S.steady > 0 && dist > 1) {
+      var n = Math.min(30, Math.ceil(dist / 4));
+      for (var i = 1; i <= n; i++) push(d, d.lx + dx * i / n, d.ly + dy * i / n, d.lp * (1 - 0.5 * i / n), 0, 4);
+    }
+    P.endStroke();
+    doc.log.push(d.op);
+    drawing = null; QA.sound.stop();
+    afterChange();
+  }
+  function cancelDraw() {
+    if (!drawing) return;
+    P.cancelStroke(); drawing = null; QA.sound.stop(); dirty = true;
+  }
+
+  function panPoints() {
+    var r = stage.getBoundingClientRect(), out = [];
+    pointers.forEach(function (p) { if (p.role === "pan") out.push({ x: p.x - r.left, y: p.y - r.top }); });
+    return out;
+  }
+  function centre(pts) {
+    var x = 0, y = 0;
+    pts.forEach(function (p) { x += p.x; y += p.y; });
+    return { x: x / pts.length, y: y / pts.length };
+  }
+  function spread(pts) {
+    if (pts.length < 2) return 0;
+    var dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+  function startGesture() {
+    var pts = panPoints();
+    gesture = pts.length ? { c0: centre(pts), d0: spread(pts), V0: { s: V.s, x: V.x, y: V.y } } : null;
+  }
+  function moveGesture() {
+    var pts = panPoints();
+    if (!gesture || !pts.length) return;
+    var c = centre(pts), d = spread(pts);
+    var s = gesture.d0 > 0 && d > 0 ? gesture.V0.s * d / gesture.d0 : gesture.V0.s;
+    s = Math.max(0.05, Math.min(12, s));
+    var k = s / gesture.V0.s;
+    V.s = s; V.x = c.x - (gesture.c0.x - gesture.V0.x) * k; V.y = c.y - (gesture.c0.y - gesture.V0.y) * k;
+    applyView();
+  }
+
+  stage.addEventListener("pointerdown", function (e) {
+    if (!doc) return;
+    if (Z.pick) { if (!Z.drag) pickDown(e); e.preventDefault(); return; }   // choosing the zoom box: no drawing
+    var role = "ignore";
+    if (e.pointerType === "pen") { penSeen = true; role = drawing ? "ignore" : "draw"; }
+    else if (e.pointerType === "touch") {
+      if (drawing && drawing.pen) role = "ignore";               // palm resting while the pencil draws
+      else if (penSeen) role = "pan";                             // with a pencil, fingers move the paper
+      else {
+        var touches = 0;
+        pointers.forEach(function (p) { if (p.type === "touch") touches++; });
+        if (touches === 0 && !drawing) role = "draw";
+        else {                                                    // a second finger: stop drawing, move the paper
+          if (drawing && drawing.type === "touch") cancelDraw();
+          pointers.forEach(function (p) { if (p.type === "touch") p.role = "pan"; });
+          role = "pan";
+        }
+      }
+    } else {
+      if (e.button === 1 || (e.button === 0 && spaceDown)) role = "pan";
+      else if (e.button === 0) role = drawing ? "ignore" : "draw";
+    }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType, role: role });
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    if (role === "draw") { if (!startDraw(e)) pointers.get(e.pointerId).role = "ignore"; }
+    else if (role === "pan") startGesture();
+    e.preventDefault();
+  });
+  stage.addEventListener("pointermove", function (e) {
+    var p = pointers.get(e.pointerId);
+    if (Z.drag) { if (Z.drag.id === e.pointerId) pickMove(e); return; }
+    if (e.pointerType !== "touch") showCursor(e);
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (p.role === "draw" && drawing && drawing.id === e.pointerId) moveDraw(e);
+    else if (p.role === "pan") moveGesture();
+  });
+  function release(e, cancelled) {
+    if (Z.drag && Z.drag.id === e.pointerId) { Z.drag = null; return; }
+    var p = pointers.get(e.pointerId);
+    if (!p) return;
+    pointers.delete(e.pointerId);
+    if (p.role === "draw" && drawing && drawing.id === e.pointerId) { if (cancelled) cancelDraw(); else endDraw(); }
+    else if (p.role === "pan") startGesture();
+  }
+  stage.addEventListener("pointerup", function (e) { release(e, false); });
+  stage.addEventListener("pointercancel", function (e) { release(e, true); });
+  stage.addEventListener("pointerleave", function () { cursor.style.display = "none"; });
+  stage.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  stage.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    var r = stage.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+  }, { passive: false });
+
+  function showCursor(e) {
+    var r = stage.getBoundingClientRect(), dia = Math.max(4, S.sizes[S.tool] * V.s);
+    cursor.style.display = "block";
+    cursor.style.width = cursor.style.height = dia + "px";
+    cursor.style.transform = "translate(" + (e.clientX - r.left - dia / 2) + "px," + (e.clientY - r.top - dia / 2) + "px)";
+  }
+
+  // ---------- tools, colours, sliders ----------
+  function setTool(tool) {
+    S.tool = tool;
+    Array.prototype.forEach.call(document.querySelectorAll(".tool"), function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-tool") === tool ? "true" : "false");
+    });
+    var T = QA.TOOLS[tool], sz = $("size");
+    sz.min = T.min; sz.max = T.max; sz.value = S.sizes[tool];
+    $("sizeOut").textContent = S.sizes[tool];
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".tool"), function (b) {
+    b.addEventListener("click", function () { setTool(b.getAttribute("data-tool")); });
+  });
+  function setColour(c) {
+    S.color = c; $("customColour").value = c;
+    Array.prototype.forEach.call(document.querySelectorAll(".swatch"), function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-c") === c ? "true" : "false");
+    });
+    if (QA.TOOLS[S.tool].direct) setTool("pencil");   // the rubber and the blend tools have no colour
+  }
+  COLOURS.forEach(function (c) {
+    $("swatches").appendChild(QA.el("button", {
+      class: "swatch", type: "button", "data-c": c, style: "background:" + c, "aria-label": "Colour " + c, "aria-pressed": "false",
+      onclick: function () { setColour(c); }
+    }));
+  });
+  $("customColour").addEventListener("input", function (e) { setColour(e.target.value); });
+  $("size").addEventListener("input", function (e) { S.sizes[S.tool] = Number(e.target.value); $("sizeOut").textContent = e.target.value; });
+  $("steady").addEventListener("input", function (e) { S.steady = Number(e.target.value); $("steadyOut").textContent = e.target.value; });
+  $("mirror").addEventListener("change", function (e) { S.mirror = e.target.checked; drawGuides(); });
+  $("guide").addEventListener("change", function (e) { S.guide = e.target.value; drawGuides(); });
+  $("zoomIn").addEventListener("click", function () { var r = stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.3); });
+  $("zoomOut").addEventListener("click", function () { var r = stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.3); });
+  $("zoomFit").addEventListener("click", fit);
+  window.addEventListener("resize", fit);
+
+  document.addEventListener("keydown", function (e) {
+    var tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" && e.target.type === "text") return;
+    var mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+    if (mod && key === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+    else if (mod && key === "y") { e.preventDefault(); redo(); }
+    else if (key === "escape" && Z.pick) endPick();
+    else if (key === " ") { spaceDown = true; if (tag !== "button" && tag !== "select") e.preventDefault(); }
+    else if (!mod && key === "p") setTool("pencil");
+    else if (!mod && key === "i") setTool("ink");
+    else if (!mod && key === "w") setTool("water");
+    else if (!mod && key === "e") setTool("eraser");
+    else if (!mod && key === "b" && QA.isOn("blend")) setTool("soften");
+    else if (!mod && key === "s" && QA.isOn("blend")) setTool("smudge");
+  });
+  document.addEventListener("keyup", function (e) { if (e.key === " ") spaceDown = false; });
+
+  // ---------- title, menu, downloads ----------
+  $("title").addEventListener("change", function (e) {
+    if (!doc) return;
+    root.title = e.target.value.trim().slice(0, 60); root.updated = Date.now(); scheduleSave();
+  });
+  $("moreBtn").addEventListener("click", function (e) {
+    var m = $("moreMenu"); m.hidden = !m.hidden;
+    $("moreBtn").setAttribute("aria-expanded", m.hidden ? "false" : "true");
+    e.stopPropagation();
+  });
+  document.addEventListener("click", function (e) {
+    var m = $("moreMenu");
+    if (!m.hidden && !m.contains(e.target)) { m.hidden = true; $("moreBtn").setAttribute("aria-expanded", "false"); }
+  });
+  $("pngBtn").addEventListener("click", function () {
+    if (!doc) return;
+    P.render(vctx);
+    view.toBlob(function (b) { if (b) QA.download(QA.slug(root.title) + ".png", b); }, "image/png");
+  });
+  $("fileBtn").addEventListener("click", function () {
+    if (!doc) return;
+    // The file carries every level.
+    QA.download(QA.slug(root.title) + ".qriousart.json", new Blob([JSON.stringify(root)], { type: "application/json" }));
+  });
+  $("finishBtn").addEventListener("click", function () {
+    if (!doc || !strokeCount()) { QA.toast("Draw something first, then finish."); return; }
+    QA.finished.add(root.id);
+    save().then(function () { location.href = "replay.html?local=" + encodeURIComponent(root.id) + "&done=1"; });
+  });
+  $("homeBtn").addEventListener("click", function (e) {
+    if (!doc) return;
+    e.preventDefault();
+    save().then(function () { location.href = "index.html"; });
+  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) save(); });
+
+  // The faint guide on a deeper level of a zoom drawing lies on this canvas.
+  var ghost = $("ghost");
+
+  // ---------- new drawing ----------
+  var dlg = $("newDlg");
+  function buildChoices() {
+    var sc = $("shapeChoices"), pc = $("paperChoices");
+    Object.keys(QA.SHAPES).forEach(function (k, i) {
+      var s = QA.SHAPES[k];
+      var box = QA.el("span", { class: "shape", style: "width:" + Math.round(s.w / 60) + "px;height:" + Math.round(s.h / 60) + "px" });
+      sc.appendChild(QA.el("label", { class: "choice", for: "shape-" + k }, [
+        QA.el("input", { type: "radio", name: "shape", id: "shape-" + k, value: k, checked: i === 0 }), box, s.name
+      ]));
+    });
+    Object.keys(QA.PAPERS).forEach(function (k, i) {
+      var p = QA.PAPERS[k];
+      pc.appendChild(QA.el("label", { class: "choice", for: "paper-" + k }, [
+        QA.el("input", { type: "radio", name: "paper", id: "paper-" + k, value: k, checked: i === 0 }),
+        QA.el("span", { class: "chip", style: "background:" + p.color }), p.name
+      ]));
+    });
+  }
+  function picked(name) {
+    var el = document.querySelector('input[name="' + name + '"]:checked');
+    return el ? el.value : "";
+  }
+  function showNew() {
+    $("newPrompt").textContent = pendingPrompt ? "Today's prompt: " + pendingPrompt : "Pick your paper. You can't change it once you start.";
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  }
+  function closeNew() { if (dlg.close) dlg.close(); else dlg.removeAttribute("open"); }
+  $("newStart").addEventListener("click", function () {
+    var title = pendingPrompt || "Drawing, " + QA.fmtDate(Date.now());
+    var d = QA.newDoc(picked("shape") || "landscape", picked("paper") || "white", title.slice(0, 60), pendingPrompt);
+    pendingPrompt = "";
+    closeNew();
+    var paper = d.paper;
+    open(d);
+    setColour(paper === "black" ? "#ffffff" : "#2b2b33");
+  });
+  $("newCancel").addEventListener("click", function () {
+    closeNew();
+    if (!doc) location.href = "index.html";
+  });
+  dlg.addEventListener("cancel", function (e) { if (!doc) { e.preventDefault(); location.href = "index.html"; } });
+  $("newBtn").addEventListener("click", function () {
+    $("moreMenu").hidden = true;
+    save().then(showNew);
+  });
+
+  // ---------- start ----------
+  QA.mountSettings($("settingsBox"));
+  buildChoices();
+  setTool("pencil"); setColour(S.color);
+  requestAnimationFrame(frame);
+
+  var q = new URLSearchParams(location.search), id = q.get("id");
+  if (id) {
+    QA.store.get(id).then(function (d) { if (QA.isDoc(d)) open(d); else showNew(); }, showNew);
+  } else showNew();
+})();

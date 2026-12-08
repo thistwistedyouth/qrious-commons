@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "about": "The one list of rooms on The Qrious Commons. Each entry carries every part of the room contract (docs/ROOMS.md). A new room is one entry here and one folder in rooms/.",
+  "rooms": [
+    {
+      "id": "art",
+      "name": "The Art room",
+      "purpose": "Draw with pencil, ink and watercolour, and watch every stroke replay.",
+      "icon": "pencil",
+      "kind": "built",
+      "page": "rooms/art/",
+      "make": "rooms/art/studio.html",
+      "piece": {
+        "what": "A drawing: every stroke kept on a clock, never a picture.",
+        "file": ".qriousart.json",
+        "version": 1,
+        "versionAt": "v",
+        "madeBy": "qriousart",
+        "list": "art/index.json"
+      },
+      "player": "rooms/art/replay.html?studio={studio}&art={id}",
+      "picture": {
+        "by": "script",
+        "scripts": ["rooms/art/store.js", "rooms/art/engine.js", "rooms/art/example.js", "rooms/art/picture.js"]
+      },
+      "example": {
+        "title": "Example: the common at dusk",
+        "player": "rooms/art/replay.html?example=1"
+      },
+      "words": ["title"]
+    },
+    {
+      "id": "words",
+      "name": "The Words room",
+      "purpose": "Fly By Words: a song's words set flying in time with the music, made by hand.",
+      "icon": "words",
+      "kind": "linked",
+      "page": "rooms/words/",
+      "make": "https://flybywords.com/",
+      "piece": {
+        "what": "A flyby: a song's words, each move kept on the song's clock. It is kept on flybywords.com.",
+        "file": "a line in the studio's words.json",
+        "version": 1,
+        "versionAt": "v",
+        "madeBy": "flybywords",
+        "list": "words.json"
+      },
+      "player": "https://flybywords.com/?lv={id}",
+      "picture": {
+        "by": "file"
+      },
+      "words": ["title", "by"]
+    }
+  ]
+}

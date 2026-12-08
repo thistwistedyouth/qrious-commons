@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<!-- Copied on 8 Dec 2026 from qrious-art, QriousArt by AJ, with thanks (public/signin.html), and made the keeper's. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="build" content="BUILD_ID">
+<title>The keeper's sign-in · The Qrious Commons</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="The keeper's own sign-in, for looking after his studio.">
+<link rel="stylesheet" href="css/site.css">
+<script src="js/core.js"></script>
+<script src="js/keeper.js"></script>
+</head>
+<body class="page">
+
+<header class="top">
+  <a class="mark" href="index.html">The Qrious Commons</a>
+  <span class="spacer"></span>
+  <details class="menu">
+    <summary class="btn">Menu</summary>
+    <nav class="pop" aria-label="The whole site">
+      <a href="index.html">The front door</a>
+      <a href="studios/clive/" data-switch="studio">Clive's studio</a>
+      <span data-room-links="menu" style="display:contents">
+        <a href="rooms/art/" data-switch="art">The Art room</a>
+        <a href="rooms/words/" data-switch="words">The Words room</a>
+      </span>
+      <a href="charter.html" data-switch="charter">The charter</a>
+      <span class="rule" data-script hidden></span>
+      <label class="set-row" for="lessMotion" data-script hidden><input type="checkbox" id="lessMotion"> Less motion</label>
+    </nav>
+  </details>
+</header>
+
+<main class="wrap keeper-page">
+  <section class="keeper-card" id="card" aria-live="polite">
+    <div class="k-lamp" aria-hidden="true"></div>
+
+    <div id="paneWait">
+      <h1>One moment</h1>
+      <p class="soft">Asking the server.</p>
+      <noscript><p>This page needs scripts switched on. The rest of the site works without them.</p></noscript>
+    </div>
+
+    <form id="paneFirst" hidden novalidate>
+      <h1>Choose the keeper's password</h1>
+      <p class="soft">This is asked once only, the very first time. Keep it somewhere safe, and never write it in a chat or a file.</p>
+      <label class="k-field" for="newPw">Password
+        <span class="k-pw"><input id="newPw" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+        <button class="btn small k-show" type="button" data-for="newPw">Show</button></span>
+      </label>
+      <label class="k-field" for="newPw2">Type it again
+        <span class="k-pw"><input id="newPw2" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+        <button class="btn small k-show" type="button" data-for="newPw2">Show</button></span>
+      </label>
+      <p class="soft k-hint">At least 8 letters, numbers or spaces. A short sentence is easy to remember and hard to guess.</p>
+      <button class="btn primary k-go" type="submit">Save it and sign in</button>
+      <p class="k-msg" id="firstMsg" role="alert"></p>
+    </form>
+
+    <form id="paneIn" hidden novalidate>
+      <h1>Hello, keeper</h1>
+      <p class="soft">Sign in to look after your studio.</p>
+      <input type="text" name="username" autocomplete="username" value="Keeper of The Qrious Commons" hidden>
+      <label class="k-field" for="pw">Password
+        <span class="k-pw"><input id="pw" type="password" autocomplete="current-password" maxlength="200" required>
+        <button class="btn small k-show" type="button" data-for="pw">Show</button></span>
+      </label>
+      <button class="btn primary k-go" type="submit">Sign in</button>
+      <p class="k-msg" id="inMsg" role="alert"></p>
+    </form>
+
+    <div id="paneDone" hidden>
+      <h1>Hello, Clive</h1>
+      <p class="soft">You're signed in on this device. In your studio, each of your pieces now has a <strong>Hide</strong> key. A hidden piece is kept safe and can come back any time.</p>
+      <p class="k-acts">
+        <a class="btn primary" href="studios/clive/" data-switch="studio">Go to my studio</a>
+        <button class="btn" id="outBtn" type="button">Sign out</button>
+      </p>
+      <div class="k-hidden">
+        <h2>Hidden pieces</h2>
+        <div id="hiddenList"><p class="soft">Looking.</p></div>
+      </div>
+    </div>
+
+    <div id="paneOff" hidden>
+      <h1>The sign-in isn't answering</h1>
+      <p class="soft">Try again in a little while. Nothing on the site has changed.</p>
+      <p class="k-acts"><button class="btn" id="againBtn" type="button">Try again</button></p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p>This page is only for the keeper. Nobody can join yet, and everyone can try a room with no account at all.</p>
+  </footer>
+</main>
+
+<script src="js/signin.js"></script>
+</body>
+</html>

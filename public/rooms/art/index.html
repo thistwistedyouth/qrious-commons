@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="build" content="BUILD_ID">
+<title>The Art room · The Qrious Commons</title>
+<meta name="description" content="The Art room: draw with pencil, ink and watercolour, and watch every stroke replay. What you draw stays on your device.">
+<link rel="stylesheet" href="../../css/site.css">
+<script src="../../js/core.js"></script>
+<script src="../../js/keeper.js"></script>
+<script src="guard.js"></script>
+<script src="store.js"></script>
+</head>
+<body class="page">
+
+<header class="top">
+  <a class="mark" href="../../index.html">The Qrious Commons</a>
+  <span class="spacer"></span>
+  <details class="menu">
+    <summary class="btn">Menu</summary>
+    <nav class="pop" aria-label="The whole site">
+      <a href="../../index.html">The front door</a>
+      <a href="../../studios/clive/" data-switch="studio">Clive's studio</a>
+      <span data-room-links="menu" style="display:contents">
+        <a href="../../rooms/art/" data-switch="art" aria-current="page">The Art room</a>
+        <a href="../../rooms/words/" data-switch="words">The Words room</a>
+      </span>
+      <a href="../../charter.html" data-switch="charter">The charter</a>
+      <a class="keeper-link" href="../../signin.html" hidden>Keeper's sign-in</a>
+      <span class="rule" data-script hidden></span>
+      <label class="set-row" for="lessMotion" data-script hidden><input type="checkbox" id="lessMotion"> Less motion</label>
+    </nav>
+  </details>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <p class="kicker">A room</p>
+    <h1>The Art room</h1>
+    <p class="lead">Draw with pencil, ink and watercolour on real-looking paper. Every stroke is kept on a clock, so your drawing can draw itself again.</p>
+    <p class="promise"><strong>What you draw stays on your device.</strong> It leaves only when you download it.</p>
+    <div class="acts">
+      <a class="btn primary" href="studio.html">Start a drawing</a>
+      <a class="btn" href="replay.html?example=1">Watch the example draw itself</a>
+      <button class="btn" id="openBtn" type="button" data-script hidden>Open a drawing file</button>
+      <input id="openFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <noscript><p class="soft">Drawing needs scripts switched on. The rest of the site works without them.</p></noscript>
+  </div>
+
+  <section class="section" id="mineBox" data-script hidden>
+    <h2>On this device</h2>
+    <div class="grid" id="mine"><p class="empty">Nothing yet. Your drawings will be kept here, on this device only.</p></div>
+  </section>
+
+  <footer class="foot">
+    <p>The Art room grew from <a href="https://qriousart.com/">QriousArt by AJ</a>, with thanks. A drawing made there opens here, and a drawing made here opens there.</p>
+  </footer>
+</main>
+
+<script src="engine.js"></script>
+<script src="room.js"></script>
+</body>
+</html>

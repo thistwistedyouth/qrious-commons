@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="build" content="BUILD_ID">
+<title>The Qrious Commons</title>
+<meta name="description" content="The Qrious Commons: a place to make things by hand, and look after it together. Invite only, 18 and over.">
+<link rel="stylesheet" href="css/site.css">
+<script src="js/core.js"></script>
+<script src="js/keeper.js"></script>
+</head>
+<body class="door">
+
+<!-- The common at dusk, drawn by code: nothing here is a picture fetched from anywhere. -->
+<svg class="scene" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#171b3a"/><stop offset=".3" stop-color="#3a3566"/><stop offset=".47" stop-color="#8a5a72"/>
+      <stop offset=".56" stop-color="#d98a5f"/><stop offset=".6" stop-color="#f3bd72"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe9b0" stop-opacity=".95"/><stop offset=".4" stop-color="#f6b866" stop-opacity=".5"/><stop offset="1" stop-color="#f6b866" stop-opacity="0"/></radialGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a8552"/><stop offset=".25" stop-color="#3f6b4a"/><stop offset="1" stop-color="#1c3327"/></linearGradient>
+    <linearGradient id="track" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d49a" stop-opacity=".85"/><stop offset="1" stop-color="#b8935c" stop-opacity=".55"/></linearGradient>
+    <filter id="hand" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .96  0 0 0 0 .92  0 0 0 0 .8  0 0 0 .55 0"/></filter>
+    <pattern id="grass" width="46" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-8)">
+      <path d="M4 30l3-11M12 31l1-9M20 29l4-12M31 32l2-10M39 30l-2-11M9 14l2-8M27 12l3-9M41 13l-1-7" stroke="#17301f" stroke-width="1.3" stroke-linecap="round" fill="none" opacity=".5"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="800" fill="url(#sky)"/>
+  <g fill="#fff4d6">
+    <circle cx="150" cy="70" r="1.6"/><circle cx="310" cy="150" r="1.2"/><circle cx="470" cy="60" r="1.4"/><circle cx="560" cy="170" r="1"/><circle cx="700" cy="90" r="1.5"/>
+    <circle cx="820" cy="40" r="1.1"/><circle cx="905" cy="160" r="1.3"/><circle cx="1050" cy="80" r="1.6"/><circle cx="640" cy="30" r="1"/><circle cx="410" cy="230" r="1"/><circle cx="770" cy="220" r="1.1"/>
+  </g>
+  <ellipse cx="600" cy="478" rx="330" ry="150" fill="url(#sun)"/>
+  <g filter="url(#hand)">
+    <path d="M0 470 C120 420 220 440 330 452 C430 420 520 446 600 458 C700 430 800 436 900 454 C1010 424 1110 440 1200 462 L1260 440 L1260 560 L-60 560 L-60 450Z" fill="#45406a"/>
+    <path d="M-60 880 L-60 490 L0 486 C160 462 300 474 440 470 C540 462 660 462 760 470 C900 474 1060 462 1200 484 L1260 488 L1260 880Z" fill="url(#green)"/>
+    <path d="M-60 880 L-60 490 L0 486 C160 462 300 474 440 470 C540 462 660 462 760 470 C900 474 1060 462 1200 484 L1260 488 L1260 880Z" fill="url(#grass)"/>
+    <!-- three paths worn by use: to the studio, to the rooms, to the notice -->
+    <path d="M514 880 L520 800 C500 690 420 590 262 500 L276 496 C450 580 560 680 610 800 L616 880Z" fill="url(#track)"/>
+    <path d="M556 880 L560 800 C580 680 592 560 596 474 L606 474 C612 560 632 680 660 800 L664 880Z" fill="url(#track)"/>
+    <path d="M604 880 L610 800 C650 690 760 590 932 502 L944 508 C790 600 720 690 700 800 L694 880Z" fill="url(#track)"/>
+    <!-- the tree by the studio path -->
+    <path d="M258 500 C256 470 262 446 260 418" stroke="#2a2030" stroke-width="9" stroke-linecap="round" fill="none"/>
+    <g fill="#243f31"><circle cx="258" cy="392" r="46"/><circle cx="222" cy="410" r="30"/><circle cx="296" cy="408" r="32"/><circle cx="270" cy="356" r="30"/></g>
+    <g fill="none" stroke="#17301f" stroke-width="1.6" opacity=".6"><path d="M226 398c14-16 34-20 52-10M244 372c12-10 28-10 40 0M236 420c18-8 38-8 56 2"/></g>
+    <!-- the studio, with its lamp lit -->
+    <path d="M900 500 L900 452 L940 424 L980 452 L980 500Z" fill="#2a2338"/>
+    <path d="M892 456 L940 420 L988 456" stroke="#17142a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <rect class="lamp" x="928" y="462" width="24" height="22" rx="2" fill="#ffd98a"/>
+    <!-- the notice post where the paths meet -->
+    <path d="M601 474 L601 436" stroke="#2a2030" stroke-width="5" stroke-linecap="round"/>
+    <rect x="582" y="424" width="38" height="24" rx="2" fill="#efe6cf" stroke="#2a2030" stroke-width="2"/>
+    <path d="M588 432h26M588 438h20" stroke="#5d5a4b" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+  <ellipse cx="940" cy="474" rx="70" ry="50" fill="url(#sun)" opacity=".5" class="lamp"/>
+  <g fill="#ffe2a0">
+    <circle class="firefly" cx="420" cy="560" r="2.4"/><circle class="firefly b" cx="730" cy="610" r="2"/><circle class="firefly" cx="560" cy="520" r="1.8"/>
+    <circle class="firefly b" cx="820" cy="540" r="2.2"/><circle class="firefly b" cx="330" cy="640" r="2"/><circle class="firefly" cx="660" cy="700" r="2.2"/>
+  </g>
+  <rect width="1200" height="800" filter="url(#grain)" opacity=".16"/>
+</svg>
+
+<header class="top">
+  <a class="mark" href="index.html" aria-current="page">The Qrious Commons</a>
+  <span class="spacer"></span>
+  <details class="menu">
+    <summary class="btn">Menu</summary>
+    <nav class="pop" aria-label="The whole site">
+      <a href="index.html">The front door</a>
+      <a href="studios/clive/" data-switch="studio">Clive's studio</a>
+      <span data-room-links="menu" style="display:contents">
+        <a href="rooms/art/" data-switch="art">The Art room</a>
+        <a href="rooms/words/" data-switch="words">The Words room</a>
+      </span>
+      <a href="charter.html" data-switch="charter">The charter</a>
+      <a class="keeper-link" href="signin.html" hidden>Keeper's sign-in</a>
+      <span class="rule" data-script hidden></span>
+      <label class="set-row" for="lessMotion" data-script hidden><input type="checkbox" id="lessMotion"> Less motion</label>
+    </nav>
+  </details>
+</header>
+
+<main class="door-main">
+  <div class="door-name">
+    <h1>The Qrious Commons</h1>
+    <p>A place to make things by hand, and look after it together.</p>
+  </div>
+
+  <ul class="ways">
+    <li class="way paper" data-switch="studio">
+      <h2><a href="studios/clive/">Clive's studio</a></h2>
+      <p>The first maker's own space: what he has made, newest first.</p>
+    </li>
+    <li class="way paper">
+      <h2>Try a room</h2>
+      <p>Make something by hand. It stays on your device.</p>
+      <div class="room-links" data-room-links="chips">
+        <a href="rooms/art/" data-switch="art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z M14 7l3 3"/></svg>Art</a>
+        <a href="rooms/words/" data-switch="words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16 M4 11h11 M4 16h14 M17 14l3 3-3 3"/></svg>Words</a>
+      </div>
+    </li>
+    <li class="way paper" data-switch="charter">
+      <h2><a href="charter.html">The charter</a></h2>
+      <p>The few rules we keep together, so the place lasts.</p>
+    </li>
+  </ul>
+
+  <p class="gate">Invite only, 18 and over. Nobody can join yet.</p>
+</main>
+
+</body>
+</html>

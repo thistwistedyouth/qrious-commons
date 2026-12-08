@@ -1,0 +1,219 @@
+/* Copied on 8 Dec 2026 from qrious-art, QriousArt by AJ, with thanks (the parts of public/js/core.js the studio and the replay need).
+ * The Art room's own helpers: saving on this device, sounds, small helpers.
+ * Left behind: the looks, the shelf and AJ's switches. The switches are the Commons' own (js/core.js).
+ * WHAT A VISITOR DRAWS STAYS ON THEIR DEVICE: it is kept in the browser (IndexedDB) and nothing here sends it anywhere.
+ */
+(function () {
+  "use strict";
+  var QA = window.QA = window.QA || {};
+
+  // ---------- settings ----------
+  var DEFAULTS = { sound: true };
+  var cache = null;
+  function load() {
+    if (cache) return cache;
+    cache = {};
+    try { cache = JSON.parse(localStorage.getItem("qc-art-settings") || "{}") || {}; } catch (e) { cache = {}; }
+    return cache;
+  }
+  QA.settings = {
+    get: function (k) { var s = load(); return k in s ? s[k] : DEFAULTS[k]; },
+    set: function (k, v) {
+      var s = load(); s[k] = v;
+      try { localStorage.setItem("qc-art-settings", JSON.stringify(s)); } catch (e) {}
+    }
+  };
+
+  // The engine and the studio ask for "zoom" and "blend": those are the Commons' switches artzoom and artblend.
+  QA.isOn = function (name) { return !window.QC || window.QC.isOn("art" + name); };
+
+  // ---------- helpers ----------
+  QA.el = function (tag, attrs, kids) {
+    var e = document.createElement(tag), k;
+    if (attrs) for (k in attrs) {
+      if (k === "text") e.textContent = attrs[k];
+      else if (k === "class") e.className = attrs[k];
+      else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return e;
+  };
+
+  QA.fmtTime = function (ms) {
+    var s = Math.round(ms / 1000);
+    if (s < 60) return s + " s";
+    var m = Math.floor(s / 60); s = s % 60;
+    if (m < 60) return m + " min " + (s ? s + " s" : "");
+    var h = Math.floor(m / 60); m = m % 60;
+    return h + " h " + m + " min";
+  };
+
+  QA.fmtDate = function (ts) {
+    try { return new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+    catch (e) { return ""; }
+  };
+
+  QA.slug = function (s) {
+    return (String(s || "drawing").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "drawing").slice(0, 50);
+  };
+
+  QA.download = function (name, blob) {
+    var url = URL.createObjectURL(blob);
+    var a = QA.el("a", { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  };
+
+  var toastTimer = null;
+  QA.toast = function (msg) {
+    var t = document.getElementById("qa-toast");
+    if (!t) { t = QA.el("div", { id: "qa-toast", role: "status" }); document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2600);
+  };
+
+  // The sound switch, in the studio's More menu and the replay's Settings.
+  QA.mountSettings = function (box) {
+    var chk = QA.el("input", { type: "checkbox", id: "set-sound" });
+    chk.checked = !!QA.settings.get("sound");
+    chk.addEventListener("change", function () { QA.settings.set("sound", chk.checked); if (!chk.checked) QA.sound.stop(); });
+    box.appendChild(QA.el("label", { class: "set-row", for: "set-sound" }, [chk, " Drawing sounds"]));
+  };
+
+  // ---------- drawings saved on this device (IndexedDB) ----------
+  var dbp = null;
+  function open() {
+    if (dbp) return dbp;
+    dbp = new Promise(function (res, rej) {
+      var rq;
+      try { rq = indexedDB.open("qriouscommons-art", 1); } catch (e) { rej(e); return; }
+      rq.onupgradeneeded = function () {
+        var db = rq.result;
+        if (!db.objectStoreNames.contains("docs")) db.createObjectStore("docs", { keyPath: "id" });
+        if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "id" });
+      };
+      rq.onsuccess = function () { res(rq.result); };
+      rq.onerror = function () { rej(rq.error); };
+    });
+    return dbp;
+  }
+  function tx(names, mode, fn) {
+    return open().then(function (db) {
+      return new Promise(function (res, rej) {
+        var t = db.transaction(names, mode), out;
+        t.oncomplete = function () { res(out); };
+        t.onerror = t.onabort = function () { rej(t.error); };
+        out = fn(t);
+      });
+    });
+  }
+  QA.store = {
+    save: function (doc, meta) {
+      return tx(["docs", "meta"], "readwrite", function (t) {
+        t.objectStore("docs").put(doc);
+        t.objectStore("meta").put(meta);
+      });
+    },
+    get: function (id) {
+      var r;
+      return tx(["docs"], "readonly", function (t) { r = t.objectStore("docs").get(id); }).then(function () { return r.result || null; });
+    },
+    // The cards of the drawings on this device, newest first. An older version kept before an edit
+    // (a card with snapOf) is left out unless withOld is true: only the timeline shows those.
+    list: function (withOld) {
+      var r;
+      return tx(["meta"], "readonly", function (t) { r = t.objectStore("meta").getAll(); }).then(function () {
+        return (r.result || []).filter(function (m) { return withOld || !m.snapOf; })
+          .sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); });
+      });
+    },
+    // Keeps a copy of a drawing as it is now, before it is edited. The copy is a drawing of its own with
+    // snapOf:{id, at, was}: whose older version it is, when it was kept, and that drawing's "updated" then.
+    // If the drawing has not changed since its last copy, no second copy is made. Answers true if one was.
+    snapshot: function (id) {
+      return Promise.all([QA.store.get(id), QA.store.list(true)]).then(function (r) {
+        var doc = r[0], metas = r[1], meta = null, same = false;
+        if (!doc) return false;
+        metas.forEach(function (m) {
+          if (m.id === id) meta = m;
+          if (m.snapOf && m.snapOf.id === id && m.snapOf.was === (doc.updated || 0)) same = true;
+        });
+        if (same) return false;
+        var now = Date.now(), copy = JSON.parse(JSON.stringify(doc)), card = {}, k;
+        copy.id = "d" + now.toString(36) + Math.floor(Math.random() * 46656).toString(36);
+        copy.snapOf = { id: id, at: now, was: doc.updated || 0 };
+        for (k in (meta || {})) card[k] = meta[k];
+        card.id = copy.id; card.title = copy.title; card.created = copy.created; card.updated = copy.updated;
+        card.w = copy.w; card.h = copy.h; card.finished = false; card.snapOf = copy.snapOf;
+        return QA.store.save(copy, card).then(function () { return true; });
+      });
+    },
+    remove: function (id) {
+      return tx(["docs", "meta"], "readwrite", function (t) {
+        t.objectStore("docs").delete(id);
+        t.objectStore("meta").delete(id);
+      });
+    }
+  };
+
+  // Which drawings have been finished on this device.
+  QA.finished = {
+    ids: function () {
+      try { var a = JSON.parse(localStorage.getItem("qc-art-finished") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+    },
+    count: function () { return QA.finished.ids().length; },
+    add: function (id) {
+      var a = QA.finished.ids();
+      if (a.indexOf(id) === -1) { a.push(id); try { localStorage.setItem("qc-art-finished", JSON.stringify(a)); } catch (e) {} }
+    }
+  };
+
+  // ---------- drawing sounds ----------
+  var ac = null, filt = null, gain = null, cur = null;
+  var PROF = {
+    pencil: { f: 2600, q: 0.8, v: 0.16 },
+    ink: { f: 5200, q: 1.4, v: 0.05 },
+    water: { f: 700, q: 0.5, v: 0.09 },
+    eraser: { f: 1400, q: 0.6, v: 0.12 },
+    soften: { f: 480, q: 0.4, v: 0.07 },
+    smudge: { f: 380, q: 0.4, v: 0.07 }
+  };
+  function ensureAudio() {
+    if (ac) return true;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try {
+      ac = new AC();
+      var len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      var src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+      filt = ac.createBiquadFilter(); filt.type = "bandpass";
+      gain = ac.createGain(); gain.gain.value = 0;
+      src.connect(filt); filt.connect(gain); gain.connect(ac.destination);
+      src.start();
+      return true;
+    } catch (e) { ac = null; return false; }
+  }
+  QA.sound = {
+    start: function (tool) {
+      if (!QA.settings.get("sound") || !ensureAudio()) { cur = null; return; }
+      if (ac.state === "suspended") { try { ac.resume(); } catch (e) {} }
+      cur = PROF[tool] || PROF.pencil;
+      filt.frequency.setTargetAtTime(cur.f, ac.currentTime, 0.01);
+      filt.Q.value = cur.q;
+    },
+    move: function (speed, pressure) {
+      if (!ac || !cur || ac.state !== "running") return;
+      var g = Math.min(1, speed / 1.2) * (0.4 + 0.6 * pressure) * cur.v, now = ac.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(g, now, 0.02);
+      gain.gain.setTargetAtTime(0, now + 0.07, 0.06);
+    },
+    stop: function () {
+      if (ac && gain) { gain.gain.cancelScheduledValues(ac.currentTime); gain.gain.setTargetAtTime(0, ac.currentTime, 0.04); }
+      cur = null;
+    }
+  };
+})();

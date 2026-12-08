@@ -1,0 +1,6 @@
+# One kind of line ending everywhere, so a file is the same on every computer and on GitHub's.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary

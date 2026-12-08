@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<!-- Copied on 8 Dec 2026 from qrious-art, QriousArt by AJ, with thanks (public/studio.html).
+     Left behind, because they are AJ's: the prompt, the doodle trail and drawing along with a lesson. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="build" content="BUILD_ID">
+<title>Draw · The Art room · The Qrious Commons</title>
+<meta name="description" content="The Art room's studio: draw with pencil, ink and watercolour, then watch your drawing replay. What you draw stays on your device.">
+<link rel="stylesheet" href="../../css/site.css">
+<link rel="stylesheet" href="art.css">
+<script src="../../js/core.js"></script>
+<script src="guard.js"></script>
+<script src="store.js"></script>
+</head>
+<body class="studio">
+
+<header class="topbar">
+  <a class="btn" href="index.html" id="homeBtn">Art room</a>
+  <input class="title-input" id="title" type="text" maxlength="60" aria-label="Name of this drawing" placeholder="Name your drawing">
+  <span class="spacer"></span>
+  <button class="btn" id="undoBtn" type="button">Undo</button>
+  <button class="btn" id="redoBtn" type="button">Redo</button>
+  <button class="btn" id="layersBtn" type="button">Layers</button>
+  <button class="btn" id="zoomInto" type="button" data-switch="artzoom">Zoom into</button>
+  <button class="btn" id="moreBtn" type="button" aria-expanded="false">More</button>
+  <button class="btn primary" id="finishBtn" type="button">Finish and replay</button>
+  <div class="along levels" id="levelsBar" hidden>
+    <strong id="levelsNum"></strong>
+    <span class="levels-strip" id="levelsStrip"></span>
+    <span class="along-acts">
+      <label for="zoomGuide" class="small" id="zoomGuideLab">Guide
+        <select id="zoomGuide">
+          <option value="true">Its own colours</option>
+          <option value="blue">Blue</option>
+          <option value="off">Hidden</option>
+        </select>
+      </label>
+      <button class="btn small danger" id="levelRemove" type="button">Remove this level</button>
+    </span>
+  </div>
+  <div class="along" id="pickBar" hidden>
+    <span class="along-cap" id="pickCap"></span>
+    <span class="along-acts">
+      <button class="btn small" id="pickCancel" type="button">Cancel</button>
+      <button class="btn small primary" id="pickGo" type="button">Go in</button>
+    </span>
+  </div>
+</header>
+
+<div class="work">
+  <div class="rail" id="rail">
+    <button class="tool" type="button" data-tool="pencil" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>Pencil
+    </button>
+    <button class="tool" type="button" data-tool="ink" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l5 9-3 7h-4l-3-7z"/><path d="M12 3v9"/><circle cx="12" cy="13" r="1.3"/></svg>Ink pen
+    </button>
+    <button class="tool" type="button" data-tool="water" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M19 4l-8 9"/><path d="M11 13c-3 0-5 2-5 5 0 1-1 2-2 2 4 1 9 0 9-5z"/></svg>Water&shy;colour
+    </button>
+    <button class="tool" type="button" data-tool="eraser" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 19l-5-5L14 4l6 6-9 9z"/><path d="M8 10l6 6"/><path d="M9 19h11"/></svg>Rubber
+    </button>
+    <button class="tool" type="button" data-tool="soften" data-switch="artblend" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19l2-5 9-9 3 3-9 9z"/><path d="M5 19l1.500-.5"/><path d="M14 7l3 3"/><path d="M3 9c1.500-1 3-1 4.500 0"/><path d="M3 5c1.500-1 3-1 4.500 0"/></svg>Blender
+    </button>
+    <button class="tool" type="button" data-tool="smudge" data-switch="artblend" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 13V5.500a1.500 1.500 0 013 0V11"/><path d="M12 11l5 1c1.500.3 2 1.200 2 2.500V17c0 2.500-2 4-4.500 4H13c-2 0-3-1-4-2.500L6.500 15c-.6-1 .6-2.200 1.700-1.400L9 14.500"/><path d="M3 21c2-.8 4-.8 6 0"/></svg>Smudge
+    </button>
+    <hr>
+    <div class="rail-label">Colour</div>
+    <div class="swatches" id="swatches"></div>
+    <input class="custom-colour" id="customColour" type="color" value="#2b2b33" aria-label="Pick any colour">
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="sheet" id="sheet">
+      <canvas id="view"></canvas>
+      <canvas id="ghost" hidden></canvas>
+      <canvas id="guides"></canvas>
+    </div>
+    <div id="cursor"></div>
+  </div>
+
+  <aside class="layers" id="layersPanel" hidden aria-label="Layers">
+    <h2>Layers</h2>
+    <div id="layerList"></div>
+    <div class="layer-acts">
+      <button class="btn small" id="addLayer" type="button">Add a layer</button>
+      <button class="btn small" id="clearLayer" type="button">Wipe this layer</button>
+      <button class="btn small danger" id="delLayer" type="button">Delete this layer</button>
+    </div>
+    <p class="soft" style="font-size:14px;margin:4px 0 0">The top of the list is the top of the picture.</p>
+  </aside>
+
+  <div class="menu pop" id="moreMenu" hidden>
+    <button class="btn" id="newBtn" type="button">New drawing</button>
+    <button class="btn" id="pngBtn" type="button">Download picture</button>
+    <button class="btn" id="fileBtn" type="button">Download drawing file</button>
+    <div id="settingsBox" style="display:flex;flex-direction:column;gap:10px"></div>
+    <p class="soft" style="font-size:14px;margin:0;max-width:230px">What you draw stays on this device. It leaves only when you download it.</p>
+    <a href="../../index.html">The front door</a>
+  </div>
+</div>
+
+<footer class="strip">
+  <label for="size">Size <input id="size" type="range" min="1" max="40" value="4"><output id="sizeOut" for="size">4</output></label>
+  <label for="steady">Steady hand <input id="steady" type="range" min="0" max="100" value="20"><output id="steadyOut" for="steady">20</output></label>
+  <label for="mirror"><input id="mirror" type="checkbox"> Mirror</label>
+  <label for="guide">Guide
+    <select id="guide">
+      <option value="none">None</option>
+      <option value="grid">Grid</option>
+      <option value="thirds">Thirds</option>
+      <option value="cross">Centre lines</option>
+      <option value="face">Face guide</option>
+    </select>
+  </label>
+  <span class="spacer"></span>
+  <button class="btn small" id="zoomOut" type="button" aria-label="Zoom out">−</button>
+  <button class="btn small" id="zoomFit" type="button">Fit</button>
+  <button class="btn small" id="zoomIn" type="button" aria-label="Zoom in">+</button>
+</footer>
+
+<dialog id="newDlg" aria-labelledby="newH">
+  <h2 id="newH">New drawing</h2>
+  <p class="soft" id="newPrompt" style="margin:0"></p>
+  <h3>Shape</h3>
+  <div class="choices" id="shapeChoices"></div>
+  <h3>Paper</h3>
+  <div class="choices" id="paperChoices"></div>
+  <div class="dlg-acts">
+    <button class="btn" id="newCancel" type="button">Cancel</button>
+    <button class="btn primary" id="newStart" type="button">Start drawing</button>
+  </div>
+</dialog>
+
+<noscript><p style="padding:16px">The studio needs scripts switched on. The rest of the site works without them.</p></noscript>
+
+<script src="engine.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>

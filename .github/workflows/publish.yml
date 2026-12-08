@@ -1,0 +1,122 @@
+# Copied on 8 Dec 2026 from qrious-art, QriousArt by AJ, with thanks (.github/workflows/publish.yml), and renamed.
+# Check and upload: on every save to main, GitHub runs the quick round, uploads
+# the folder public/ to the server and reads the live site.
+# The server's login lives only in this project's locked settings
+# (Settings, Secrets and variables, Actions), typed in by its keeper:
+#   FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, and FTP_FOLDER (ending in a slash;
+#   public_html/ if left out; ./ if the login already opens in the web folder).
+# Until they are entered, the upload is skipped and says so.
+
+name: Check and upload
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      HAS_LOGIN: ${{ secrets.FTP_SERVER != '' && secrets.FTP_USERNAME != '' && secrets.FTP_PASSWORD != '' }}
+    steps:
+      - name: Get the project
+        uses: actions/checkout@v5
+
+      # A drawing dropped into public/studios/clive/art/ on GitHub gets its line in the list here,
+      # so nobody has to edit a list by hand. Only this run's copy changes; the upload carries it.
+      - name: List the published drawings
+        run: node tools/build-index.js
+
+      - name: Run the quick round
+        run: bash tools/check.sh
+
+      # Every page carries the number of the save it was built from, so the live read can tell old from new.
+      # Also puts the number on the end of every script and style address, so the server's speed copy
+      # cannot hand out an old one after a save (tools/stamp.sh says why).
+      - name: Stamp the pages with this save's number
+        run: bash tools/stamp.sh "${GITHUB_SHA}"
+
+      - name: Upload waiting for the login
+        if: env.HAS_LOGIN != 'true'
+        run: echo "::notice title=Upload skipped::The server's login is not entered yet, so nothing was uploaded. Enter the four settings (Settings, Secrets and variables, Actions) and run this again."
+
+      # The uploader's own list must be on the server before it starts (.github/scripts/ftp-seed-state.sh says why).
+      - name: Make sure the uploader's list is on the server (a first upload)
+        if: env.HAS_LOGIN == 'true'
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_FOLDER: ${{ secrets.FTP_FOLDER || 'public_html/' }}
+        run: |
+          folder="${FTP_FOLDER#./}"
+          bash .github/scripts/ftp-seed-state.sh "${folder}.qrious-commons-uploaded.json"
+
+      # Two tries: a host drops the upload's data connection now and then.
+      - name: Upload the site to the server (FTP with TLS)
+        id: upload1
+        if: env.HAS_LOGIN == 'true'
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          local-dir: ./public/
+          server-dir: ${{ secrets.FTP_FOLDER || 'public_html/' }}
+          state-name: .qrious-commons-uploaded.json
+
+      - name: Upload again if the connection dropped
+        if: env.HAS_LOGIN == 'true' && steps.upload1.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          local-dir: ./public/
+          server-dir: ${{ secrets.FTP_FOLDER || 'public_html/' }}
+          state-name: .qrious-commons-uploaded.json
+
+      # A read from GitHub's own computer. It never fails the run: a new name can take hours to be found,
+      # and some hosts turn GitHub away. Open the address yourself: that is the look that counts.
+      - name: Read the live site
+        if: env.HAS_LOGIN == 'true'
+        run: |
+          for try in 1 2 3; do
+            page="$(curl -sS -L --max-time 20 "https://qriouscommons.com/?$(date +%s)" || true)"
+            if echo "$page" | grep -q "content=\"${GITHUB_SHA}\""; then
+              # The page is new. Are its scripts and styles new too? Read each one the way the page asks for it
+              # and hold it against this run's copy.
+              old=""
+              for f in $(echo "$page" | grep -oE '(js|css)/[A-Za-z0-9._-]+\.(js|css)\?v=[0-9a-f]+' | sort -u); do
+                curl -sS -L --max-time 20 "https://qriouscommons.com/$f" -o /tmp/live-file || true
+                cmp -s /tmp/live-file "public/${f%%\?*}" || old="$old ${f%%\?*}"
+              done
+              if [ -n "$old" ]; then echo "::warning title=Old files on the live site::The page is new but these are not the ones just uploaded:$old"; exit 0; fi
+              echo "::notice title=Live::qriouscommons.com has this save, and its scripts and styles match."; exit 0
+            fi
+            sleep 10
+          done
+          echo "::notice title=Not seen yet::The upload ran, but GitHub could not read this save at qriouscommons.com. A new name can take a few hours to be found, or its padlock (https) may not be switched on yet. Open the address yourself."
+
+      # The keeper's sign-in is the one piece of code that runs on the server. If the server ever stopped running it,
+      # it would hand out the code as text and the sign-in would stop working. Never fails the run, like the read above.
+      - name: Read the keeper's sign-in
+        if: env.HAS_LOGIN == 'true'
+        run: |
+          answer="$(curl -sS -L --max-time 20 "https://qriouscommons.com/api/keeper.php?a=ping" || true)"
+          if echo "$answer" | grep -q '"app":"qriouscommons"'; then echo "::notice title=Sign-in::The keeper's sign-in answers."
+          elif echo "$answer" | grep -q '<?php'; then echo "::warning title=Sign-in not running::The server is showing the sign-in's code as text instead of running it. Turn the sign-in off (signin: false in public/js/core.js) and ask a session to look."
+          else echo "::warning title=Sign-in not answering::api/keeper.php did not answer as expected. Open https://qriouscommons.com/signin.html yourself."; fi

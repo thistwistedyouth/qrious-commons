@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!-- Copied on 8 Dec 2026 from qrious-art, QriousArt by AJ, with thanks (public/replay.html). The step cards were left behind. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="build" content="BUILD_ID">
+<title>Replay · The Art room · The Qrious Commons</title>
+<meta name="description" content="Watch a drawing being drawn, stroke by stroke.">
+<link rel="stylesheet" href="../../css/site.css">
+<link rel="stylesheet" href="art.css">
+<script src="../../js/core.js"></script>
+<script src="guard.js"></script>
+<script src="store.js"></script>
+</head>
+<body class="replay">
+
+<header class="topbar">
+  <a class="btn" href="index.html" id="backBtn">Art room</a>
+  <strong id="rTitle" style="min-width:0;overflow-wrap:anywhere"></strong>
+  <span class="soft" id="rBy"></span>
+  <span class="spacer"></span>
+  <details class="settings">
+    <summary class="btn">Settings</summary>
+    <div class="pop" id="settingsBox"></div>
+  </details>
+</header>
+
+<main class="rstage" id="rstage">
+  <canvas id="canvas" width="1600" height="1200"></canvas>
+  <p class="soft" id="rMsg" hidden></p>
+  <noscript><p>The replay needs scripts switched on. The rest of the site works without them.</p></noscript>
+  <div class="endcard" id="endcard" hidden>
+    <div class="card">
+      <h2 id="endHead">The end</h2>
+      <p class="big" id="endTime"></p>
+      <p class="soft" id="endStrokes" style="margin:0"></p>
+      <p class="soft" id="endNote" style="margin:8px 0 0" hidden></p>
+      <div class="acts">
+        <button class="btn primary" id="againBtn" type="button">Watch again</button>
+        <a class="btn" id="keepBtn" href="studio.html" hidden>Keep drawing</a>
+        <button class="btn" id="pngBtn" type="button">Download picture</button>
+        <button class="btn" id="fileBtn" type="button" hidden>Download drawing file</button>
+        <a class="btn" id="newBtn" href="studio.html">Draw your own</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="controls">
+  <button class="btn" id="playBtn" type="button">Pause</button>
+  <input class="scrub" id="scrub" type="range" min="0" max="1000" value="0" aria-label="Where you are in the replay">
+  <output id="clock" for="scrub">0:00 / 0:00</output>
+  <label for="speed">Speed <input id="speed" type="range" min="0" max="6" step="1" value="0"><output id="speedOut" for="speed">Real speed</output></label>
+  <label for="skip"><input id="skip" type="checkbox"> Skip the pauses</label>
+  <label for="zback" id="zbackLab" hidden><input id="zback" type="checkbox" checked> Zoom back out at the end</label>
+</footer>
+
+<script src="engine.js"></script>
+<script src="example.js"></script>
+<script src="replay.js"></script>
+</body>
+</html>

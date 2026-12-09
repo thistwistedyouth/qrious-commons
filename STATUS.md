@@ -5,7 +5,9 @@ RELAY 1, LEG 1 BUILT AND SAVED. The base site: the front door, the charter (a dr
 
 Tested on this computer at phone and desktop size: a drawing downloads, the same file in `public/studios/clive/art/` shows on the timeline and replays, a drawing made with QriousArt's own code opens in the replay, and the sign-in asks for a password to be chosen, then signs in, hides and shows.
 
-Whether the upload reached qriouscommons.com is in the leg's report and the diary on qriouscoding.com.
+LIVE at https://qriouscommons.com/ since 8 Dec, about 22:55. The first upload was refused at the server's login; Clive typed the password again, the same upload was run again and went through. The live site was looked at, at phone and desktop size.
+
+9 Dec: a share picture (`public/img/share.jpg`, 1200 by 630) and share tags on every page, so a link sent by WhatsApp or posted anywhere shows the dusk scene, the page's title and its line (Clive: "make a nice whatsapp share image and make sure all shares make a good image").
 
 ## Next
 1. Clive's three jobs, below.

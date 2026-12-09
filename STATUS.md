@@ -10,11 +10,13 @@ LIVE at https://qriouscommons.com/ since 8 Dec, about 22:55. The first upload wa
 9 Dec: a share picture (`public/img/share.jpg`, 1200 by 630) and share tags on every page, so a link sent by WhatsApp or posted anywhere shows the dusk scene, the page's title and its line (Clive: "make a nice whatsapp share image and make sure all shares make a good image").
 
 ## Next
-1. Clive's three jobs, below.
+1. Clive's jobs, below.
+1a. Relay 2, the Words room made on the device (`docs/steps/02-the-words-room-on-the-device.md`, written 9 Dec, NOT STARTED). It waits for Clive's two answers at the top of that brief. Its prompt is at the foot of `docs/RELAY.md`.
 2. Leg 2, once Clive has decided where accounts live: sign-up by invitation, a studio for each person, publish to a studio from a room.
 
 ## Waiting for Clive
 - **Choose the keeper's password at https://qriouscommons.com/signin.html, straight away.** The first person to open that page chooses it.
+- Before relay 2: say yes or no to the two questions at the top of `docs/steps/02-the-words-room-on-the-device.md` (Fly By Words' code in this public code home; your songs' sound files in it).
 - Open the site on your phone and say what to change. The charter's words are a draft for you to change.
 - Put a first drawing in your studio (`README.md` says how). Until then the timeline shows an example.
 - Before leg 2: where accounts will live (`docs/PLAN.md`, section 4).

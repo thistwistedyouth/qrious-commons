@@ -69,6 +69,7 @@ Ostrom's conditions for a commons that lasts, as the Commons keeps them:
 
 1. **Leg 1, the base site** (`docs/steps/01-the-base-site.md`, one leg, no stop): the front door, the charter, the room contract, the Art room (grown from QriousArt), the Words room (linked to Fly By Words), Clive's studio with his timeline, his keeper's sign-in, the upload. LIVE at qriouscommons.com.
 2. Clive tries it and answers the questions it leaves; he decides where accounts live (section 4).
+2a. **Relay 2, the Words room made on the device** (`docs/steps/02-the-words-room-on-the-device.md`, added 9 Dec on Clive's ask): the room changes from linked to built. Fly By Words' engine, player and making screens are copied in with the server taken out, so a flyby is made and kept on the maker's device and downloaded as a file, as a drawing is. Three legs, a stop after each. It needs no accounts, so it can run before or after the choice in step 2.
 3. Publish from the Art room straight to his studio when signed in (today a drawing is published by putting its file in the project, as AJ does).
 4. The Writing room: the first new room, built to the contract (keystrokes replayed; the safety gates on its words).
 5. Accounts for invited members, Report and Pause, the keeper's desk; the two assessments (section 5) done before anyone shares.
